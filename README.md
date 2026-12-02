@@ -32,7 +32,7 @@ Requires Node.js 18+.
 **Option A — locally (on Windows):**
 ```bash
 npm install
-npm run dist       # → dist/Horizon Drive-1.0.0-nsis.exe (installer) + ...-portable.exe
+npm run dist       # → dist/HorizonDrive-Setup-1.0.0.exe (installer) + dist/HorizonDrive-Portable-1.0.0.exe
 ```
 **Option B — GitHub does it for you:** push this repo to GitHub. The workflow in `.github/workflows/build.yml` builds the installer + portable `.exe` on every push (download from the *Actions → Artifacts* tab). Push a tag like `v1.0.0` to also publish a GitHub Release with the `.exe` files attached.
 

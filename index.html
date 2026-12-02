@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Horizon Drive</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="stage"></div>
+  <div id="shade"></div>
+
+  <div id="hud" class="hidden">
+    <canvas id="gauge" width="280" height="280"></canvas>
+    <div id="shiftbar"></div>
+    <div id="flags"><span id="f-abs">ABS</span><span id="f-tc">TC</span><span id="f-lights"></span><span id="f-trans"></span></div>
+    <div id="toast"></div>
+    <div id="fps"></div>
+    <div id="ctrlhint"></div>
+  </div>
+
+  <main id="screens">
+    <section id="screen-loading" class="screen active center">
+      <div class="logo"><span class="l1" data-t="title1"></span><span class="l2" data-t="title2"></span></div>
+      <div class="bar"><i id="loadbar"></i></div>
+      <p class="muted" data-t="loading"></p>
+    </section>
+
+    <section id="screen-main" class="screen">
+      <header class="brand">
+        <h1 class="logo"><span class="l1" data-t="title1"></span><span class="l2" data-t="title2"></span></h1>
+        <p class="sub" data-t="subtitle"></p>
+      </header>
+      <nav class="menu" id="menu-main">
+        <button data-go="start" data-t="start"></button>
+        <button data-go="garage" data-t="garage"></button>
+        <button data-go="settings" data-t="settings"></button>
+        <button data-go="quit" data-t="quit"></button>
+      </nav>
+      <footer class="foot"><span data-t="hintMenu"></span><span class="ver">v1.0</span></footer>
+    </section>
+
+    <section id="screen-garage" class="screen">
+      <button class="back" data-go="main"><span class="arrow">‹</span> <span data-t="back"></span></button>
+      <div class="garage-info">
+        <p class="brandline" id="g-brand"></p>
+        <h2 id="g-name"></h2>
+        <p class="tagline" id="g-tag"></p>
+        <div class="stats" id="g-stats"></div>
+      </div>
+      <div class="garage-bar">
+        <button class="round" id="g-prev" aria-label="prev">‹</button>
+        <div class="swatches" id="g-colors"></div>
+        <button class="round" id="g-next" aria-label="next">›</button>
+      </div>
+      <button class="cta" data-go="start" data-t="drive"></button>
+    </section>
+
+    <section id="screen-settings" class="screen center dim">
+      <div class="panel wide">
+        <div class="panel-head">
+          <h2 data-t="settings"></h2>
+          <div class="tabs" id="tabs"></div>
+        </div>
+        <div class="panel-body" id="settings-body"></div>
+        <div class="panel-foot"><button class="ghost" data-go="back" data-t="back"></button></div>
+      </div>
+    </section>
+
+    <section id="screen-pause" class="screen center dim">
+      <div class="panel narrow">
+        <h2 data-t="paused"></h2>
+        <nav class="menu small">
+          <button data-go="resume" data-t="resume"></button>
+          <button data-go="restart" data-t="restart"></button>
+          <button data-go="settings" data-t="settings"></button>
+          <button data-go="mainmenu" data-t="mainMenu"></button>
+          <button data-go="quit" data-t="quit"></button>
+        </nav>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

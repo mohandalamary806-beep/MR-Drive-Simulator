@@ -1,5 +1,8 @@
 import * as THREE from '../vendor/three.module.js';
 import * as Road from './road.js';
+import { RGBELoader } from '../vendor/addons/RGBELoader.js';
+import { GLTFLoader } from '../vendor/addons/GLTFLoader.js';
+import { mergeGeometries } from '../vendor/addons/BufferGeometryUtils.js';
 
 export const QUALITY = {
   low: { pr: 1, shadows: false, shadowMap: 1024, view: 700, trees: 22, buildings: 3 },
@@ -9,7 +12,7 @@ export const QUALITY = {
 };
 
 export const TOD = {
-  day: { top: 0x0f5fd0, horizon: 0xa7d0f4, sun: [-0.35, 0.62, -0.7], sunI: 3.0, sunC: 0xfff1dc, hemiS: 0xbfdcff, hemiG: 0x6b7a55, hemiI: 0.9, fog: 0xb9d6ee, night: 0, clouds: 0.5, exposure: 1.0, dark: false },
+  day: { top: 0x7d93b8, horizon: 0xa6b8ce, sun: [0.7656, 0.3209, 0.5576], sunI: 3.4, sunC: 0xffdcb9, hemiS: 0xa6b8ce, hemiG: 0x5d6b46, hemiI: 0.45, fog: 0xa6b8ce, night: 0, clouds: 0.5, exposure: 1.0, dark: false },
   sunset: { top: 0x24356f, horizon: 0xff9355, sun: [0.25, 0.16, -0.95], sunI: 2.6, sunC: 0xff9a58, hemiS: 0xff9f78, hemiG: 0x3a2c3a, hemiI: 0.55, fog: 0xe59a72, night: 0.05, clouds: 0.7, exposure: 1.0, dark: true },
   night: { top: 0x040a1a, horizon: 0x22305a, sun: [0.3, 0.5, -0.6], sunI: 0.9, sunC: 0x9db4ff, hemiS: 0x3a4d86, hemiG: 0x151a26, hemiI: 0.85, fog: 0x0e1730, night: 1, clouds: 0.2, exposure: 1.35, dark: true },
 };
@@ -21,17 +24,15 @@ const mulberry = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.i
 function cv(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 function tex(c, repeat = true) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }
 
-function roadTexture(aniso) {
-  const W = 1024, H = 256, c = cv(W, H), x = c.getContext('2d');
-  x.fillStyle = '#3b3d41'; x.fillRect(0, 0, W, H);
-  for (let i = 0; i < 26000; i++) { const g = 40 + Math.random() * 40; x.fillStyle = `rgba(${g},${g},${g + 4},${Math.random() * 0.35})`; x.fillRect(Math.random() * W, Math.random() * H, 2, 2); }
+function markingsTexture(aniso) {
+  const W = 1024, H = 256, c = cv(W, H), x = c.getContext('2d'); // transparent: asphalt comes from the PBR photo texture
   const px = (d) => ((d + RH) / (2 * RH)) * W;
-  for (const sd of [-1, 1]) for (let l = 0; l < Road.LANES; l++) { // worn wheel tracks
+  for (const sd of [-1, 1]) for (let l = 0; l < Road.LANES; l++) { // worn tyre tracks
     const cx = px(sd * Road.laneCenter(l));
-    for (const off of [-0.85, 0.85]) { const gr = x.createLinearGradient(cx + off * 38 - 28, 0, cx + off * 38 + 28, 0); gr.addColorStop(0, 'rgba(10,10,12,0)'); gr.addColorStop(0.5, 'rgba(10,10,12,0.28)'); gr.addColorStop(1, 'rgba(10,10,12,0)'); x.fillStyle = gr; x.fillRect(cx + off * 38 - 28, 0, 56, H); }
+    for (const off of [-0.85, 0.85]) { const gr = x.createLinearGradient(cx + off * 38 - 30, 0, cx + off * 38 + 30, 0); gr.addColorStop(0, 'rgba(8,8,10,0)'); gr.addColorStop(0.5, 'rgba(8,8,10,0.32)'); gr.addColorStop(1, 'rgba(8,8,10,0)'); x.fillStyle = gr; x.fillRect(cx + off * 38 - 30, 0, 60, H); }
   }
   const line = (d, w, dash) => {
-    x.fillStyle = '#e8e8e2'; const a = px(d) - w / 2;
+    x.fillStyle = 'rgba(236,236,228,0.96)'; const a = px(d) - w / 2;
     if (!dash) x.fillRect(a, 0, w, H); else x.fillRect(a, H * 0.75, w, H * 0.25); // 3 m dash / 9 m gap per 12 m
   };
   for (const sd of [-1, 1]) {
@@ -39,8 +40,15 @@ function roadTexture(aniso) {
     line(sd * (Road.MEDIAN + Road.LANE_W), 6, true); line(sd * (Road.MEDIAN + Road.LANE_W * 2), 6, true);
     line(sd * (Road.MEDIAN + Road.LANE_W * 3), 7, false);
   }
+  for (let i = 0; i < 9000; i++) { x.fillStyle = `rgba(30,30,30,${Math.random() * 0.25})`; x.fillRect(Math.random() * W, Math.random() * H, 2, 2); } // paint wear
   const t = tex(c); t.anisotropy = aniso; return t;
 }
+function asphaltFallback(aniso) { // only used if the photo texture files are missing
+  const c = cv(256, 256), x = c.getContext('2d'); x.fillStyle = '#3b3d41'; x.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 9000; i++) { const g = 40 + Math.random() * 40; x.fillStyle = `rgba(${g},${g},${g + 4},${Math.random() * 0.4})`; x.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); }
+  const t = tex(c); t.anisotropy = aniso; return t;
+}
+
 function groundTexture() {
   const c = cv(256, 256), x = c.getContext('2d');
   x.fillStyle = '#566f38'; x.fillRect(0, 0, 256, 256);
@@ -67,10 +75,10 @@ function signTexture(lines) {
 function skyMaterial() {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunColor: { value: new THREE.Color() }, night: { value: 0 }, clouds: { value: 0.5 }, time: { value: 0 } },
+    uniforms: { hdri: { value: null }, useHdri: { value: 0 }, top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunColor: { value: new THREE.Color() }, night: { value: 0 }, clouds: { value: 0.5 }, time: { value: 0 } },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: `
-      uniform vec3 top, horizon, sunDir, sunColor; uniform float night, clouds, time; varying vec3 vDir;
+      uniform vec3 top, horizon, sunDir, sunColor; uniform float night, clouds, time, useHdri; uniform sampler2D hdri; varying vec3 vDir;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
       float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
       float fbm(vec2 p){ float a=.5, s=0.; for(int i=0;i<5;i++){ s+=a*noise(p); p*=2.03; a*=.5; } return s; }
@@ -80,13 +88,17 @@ function skyMaterial() {
         if (d.y < 0.) col = horizon * 0.8;
         float sd = max(dot(d, normalize(sunDir)), 0.);
         col += sunColor * (pow(sd, 700.) * 5. + pow(sd, 14.) * 0.4 + pow(sd, 3.) * 0.1);
-        if (d.y > 0.01) {
+        if (d.y > 0.01 && useHdri < 0.5) {
           vec2 uv = d.xz / (d.y + 0.2) * 1.3 + vec2(time * 0.004, 0.);
           float c = smoothstep(0.52 - clouds * 0.2, 0.9, fbm(uv * 1.3));
           vec3 cc = mix(vec3(1.0), horizon * 0.9 + 0.1, 0.35); cc = mix(cc, sunColor * 0.7 + 0.3, pow(sd, 4.) * 0.55);
           col = mix(col, cc * (1. - 0.78 * night), c * clamp(d.y * 4., 0., 1.) * 0.9);
         }
         if (night > 0.01 && d.y > 0.) { vec2 sp = d.xz / (d.y + 0.3) * 260.; vec2 fr = fract(sp) - 0.5; float sz = hash(floor(sp) + 7.3); col += vec3(step(0.9965, hash(floor(sp))) * smoothstep(0.32, 0.0, length(fr)) * (0.5 + sz)) * night * smoothstep(0., 0.25, d.y); }
+        if (useHdri > 0.5) { // photographed sky overhead; the HDRI's street-level buildings are replaced by a haze gradient + sun glow
+          vec2 huv = vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1., 1.)) * 0.31830989 + 0.5);
+          col = mix(col, texture2D(hdri, huv).rgb, smoothstep(0.38, 0.56, d.y));
+        }
         gl_FragColor = vec4(col, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -133,9 +145,11 @@ export class World {
     this.q = QUALITY.high;
     this.tod = TOD.day; this.todName = 'day';
     this.time = 0;
-    const aniso = renderer.capabilities.getMaxAnisotropy();
+    const aniso = (this.aniso = renderer.capabilities.getMaxAnisotropy());
+    this.prop = null; this.hdri = null; this.hdriEnv = null;
     this.mat = {
-      road: new THREE.MeshStandardMaterial({ map: roadTexture(aniso), roughness: 0.92, metalness: 0 }),
+      road: new THREE.MeshStandardMaterial({ map: asphaltFallback(aniso), roughness: 0.92, metalness: 0 }),
+      markings: new THREE.MeshStandardMaterial({ map: markingsTexture(aniso), transparent: true, roughness: 0.78, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
       ground: new THREE.MeshStandardMaterial({ map: groundTexture(), roughness: 1, envMapIntensity: 0.6 }),
       barrier: new THREE.MeshStandardMaterial({ color: 0xa9a69e, roughness: 0.95, envMapIntensity: 0.5 }),
       metal: new THREE.MeshStandardMaterial({ color: 0x3b4048, roughness: 0.5, metalness: 0.6 }),
@@ -190,9 +204,59 @@ export class World {
     this.mat.building.emissiveIntensity = t.night * 1.4;
     this.mat.lamp.color.setHex(t.night > 0.5 ? 0xffe0a0 : t.night > 0 ? 0xffd9a0 : 0xcfd2d6).multiplyScalar(t.night > 0 ? 2.5 : 1);
     this.mat.crown.color.setScalar(t.night > 0.5 ? 0.35 : 1);
-    if (this.envRT) this.envRT.dispose();
-    this.envRT = this.pmrem.fromScene(this.envScene, 0.02);
-    this.scene.environment = this.envRT.texture;
+    const real = name === 'day' && this.hdri; // photographed sky + lighting for the day preset
+    u.useHdri.value = real ? 1 : 0;
+    this.mat.lamp.visible = t.night > 0;
+    if (real) { this.scene.environment = this.hdriEnv; }
+    else {
+      if (this.envRT) this.envRT.dispose();
+      this.envRT = this.pmrem.fromScene(this.envScene, 0.02);
+      this.scene.environment = this.envRT.texture;
+    }
+  }
+
+  /** Loads the real assets (HDRI sky, PBR asphalt, Kenney road props). Missing files simply fall back to procedural art. */
+  async loadAssets(progress) {
+    const base = new URL('../assets/', import.meta.url).href, tl = new THREE.TextureLoader(), steps = 4;
+    let done = 0; const tick = () => progress && progress(++done / steps);
+    try { // HDRI: sky, reflections and ambient light
+      const hdr = await new RGBELoader().loadAsync(base + 'hdri/german_town_street_2k.hdr');
+      hdr.mapping = THREE.EquirectangularReflectionMapping;
+      this.hdri = hdr; this.hdriEnv = this.pmrem.fromEquirectangular(hdr).texture; this.sky.material.uniforms.hdri.value = hdr;
+      try { const meta = await (await fetch(base + 'hdri/german_town_street.json')).json(); TOD.day.sun = meta.sun; } catch (e) { /* keep default sun */ }
+    } catch (e) { console.warn('HDRI not loaded', e); }
+    tick();
+    try { // photographed asphalt (Poly Haven asphalt_02)
+      const load = async (f, srgb) => { const t = await tl.loadAsync(base + 'textures/' + f); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = this.aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+      const [diff, nor, rough] = await Promise.all([load('asphalt_diff_2k.jpg', true), load('asphalt_nor_2k.jpg'), load('asphalt_rough_2k.jpg')]);
+      const m = this.mat.road; m.map = diff; m.normalMap = nor; m.normalScale.set(1.2, 1.2); m.roughnessMap = rough; m.roughness = 1; m.needsUpdate = true;
+      m.onBeforeCompile = (sh) => { // break the tiling: modulate with a large-scale copy of the same texture
+        sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+          #ifdef USE_MAP
+            vec4 sampledDiffuseColor = texture2D( map, vMapUv );
+            float big = texture2D( map, vMapUv * 0.137 + vec2(0.31, 0.57) ).g;
+            sampledDiffuseColor.rgb *= 0.8 + 0.55 * big;
+            diffuseColor *= sampledDiffuseColor;
+          #endif`);
+      };
+      this.photoRoad = true;
+    } catch (e) { console.warn('Asphalt textures not loaded', e); }
+    tick();
+    try { // Kenney City Kit (Roads) props, merged into one geometry each and baked to real-world size
+      const gl = new GLTFLoader(), dir = base + 'props/kenney/';
+      const defs = { lamp: ['light-curved-double', Math.PI / 2, 11], sign: ['sign-highway', -Math.PI / 2, 8], pole: ['electricity-pole', 0, 13], cone: ['construction-cone', 0, 9], barrier: ['construction-barrier', 0, 8] };
+      this.prop = {};
+      for (const [key, [file, rotY, scale]] of Object.entries(defs)) {
+        const gltf = await gl.loadAsync(dir + file + '.glb'); gltf.scene.updateMatrixWorld(true);
+        const geos = []; gltf.scene.traverse((o) => { if (o.isMesh) { if (!this.mat.kenney) { this.mat.kenney = o.material; this.mat.kenney.side = THREE.DoubleSide; this.mat.kenney.roughness = 0.85; this.mat.kenney.metalness = 0; } const g = o.geometry.clone(); g.applyMatrix4(o.matrixWorld); for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(a)) g.deleteAttribute(a); if (g.index) g.toNonIndexed && (geos.push(g.toNonIndexed())); else geos.push(g); } });
+        const merged = mergeGeometries(geos, false); merged.rotateY(rotY); merged.scale(scale, scale, scale);
+        this.prop[key] = merged;
+      }
+    } catch (e) { console.warn('Kenney props not loaded', e); this.prop = null; }
+    tick();
+    this.setTimeOfDay(this.todName); // re-apply now that the HDRI exists
+    this.clear();
+    tick();
   }
 
   clear() { for (const [, c] of this.chunks) this.disposeChunk(c); this.chunks.clear(); }
@@ -208,7 +272,9 @@ export class World {
   buildChunk(i) {
     const g = new THREE.Group(), s0 = i * CH, s1 = s0 + CH, rng = mulberry(i * 9973 + 17);
     const add = (geo, m, cast, recv = true) => { const o = new THREE.Mesh(geo, m); o.castShadow = cast; o.receiveShadow = recv; g.add(o); return o; };
-    add(strip(s0, s1, 10, [-RH, 0, RH], [0, 0, 0], (d, s) => [(d + RH) / (2 * RH), s / 12]), this.mat.road, false);
+    const T = 4; // metres per asphalt texture tile
+    add(strip(s0, s1, 10, [-RH, 0, RH], [0, 0, 0], this.photoRoad ? (d, s) => [d / T, s / T] : (d, s) => [d / T, s / T]), this.mat.road, false);
+    const mk = add(strip(s0, s1, 10, [-RH, 0, RH], [0.012, 0.012, 0.012], (d, s) => [(d + RH) / (2 * RH), s / 12]), this.mat.markings, false); mk.renderOrder = 1;
     const gu = (d, s) => [d / 9, s / 9];
     add(strip(s0, s1, 20, [-400, -18, -RH], [-0.5, -0.5, 0], gu), this.mat.ground, false);
     add(strip(s0, s1, 20, [RH, 18, 400], [0, -0.5, -0.5], gu), this.mat.ground, false);
@@ -219,10 +285,23 @@ export class World {
     // lamps along the median
     const lampM = [];
     for (let k = 0; k < 4; k++) lampM.push(place(s0 + 20 + k * 40, 0, 0, 1, 1, 1));
-    g.add(this.inst(this.geo.pole, this.mat.metal, lampM, null));
-    g.add(this.inst(this.geo.arm, this.mat.metal, lampM, null, false));
-    const heads = []; for (let k = 0; k < 4; k++) for (const sd of [-1, 1]) heads.push(place(s0 + 20 + k * 40, sd * 2.6, 9.0, 1, 1, 1));
+    if (this.prop) g.add(this.inst(this.prop.lamp, this.mat.kenney, lampM, null));
+    else { g.add(this.inst(this.geo.pole, this.mat.metal, lampM, null)); g.add(this.inst(this.geo.arm, this.mat.metal, lampM, null, false)); }
+    const heads = []; for (let k = 0; k < 4; k++) for (const sd of [-1, 1]) heads.push(this.prop ? place(s0 + 20 + k * 40, sd * 1.95, 7.12, 0.7, 1, 1) : place(s0 + 20 + k * 40, sd * 2.6, 9.0, 1, 1, 1));
     g.add(this.inst(this.geo.head, this.mat.lamp, heads, null, false));
+    if (this.prop) { // roadside furniture from the Kenney kit
+      const poleM = [];
+      for (let k = 0; k < 2; k++) for (const sd of [-1, 1]) poleM.push(place(s0 + 25 + k * 80 + (sd > 0 ? 40 : 0), sd * (24 + rng() * 3), -0.5, 1, 1, 1));
+      g.add(this.inst(this.prop.pole, this.mat.kenney, poleM, null));
+      const mod3 = ((i % 3) + 3) % 3;
+      if (mod3 === 1) g.add(this.inst(this.prop.sign, this.mat.kenney, [place(s0 + 60 + rng() * 40, RH + 5.2, -0.3, 1, 1, 1)], null));
+      if (((i % 9) + 9) % 9 === 4) { // little roadworks zone on the right shoulder
+        const cones = [], bars = [];
+        for (let k = 0; k < 12; k++) cones.push(place(s0 + 30 + k * 4, 11.6, 0, 1, 1, 1));
+        bars.push(place(s0 + 26, 11.6, 0, 1, 1, 1), place(s0 + 30 + 12 * 4, 11.6, 0, 1, 1, 1));
+        g.add(this.inst(this.prop.cone, this.mat.kenney, cones, null)); g.add(this.inst(this.prop.barrier, this.mat.kenney, bars, null));
+      }
+    }
     // trees
     const tm = [], cm = [], cc = [], col = new THREE.Color();
     for (let k = 0; k < this.q.trees; k++) {
@@ -235,7 +314,7 @@ export class World {
     // distant city blocks
     const bm = [], bc = [];
     for (let k = 0; k < this.q.buildings; k++) {
-      const s = s0 + rng() * CH, sd = rng() < 0.5 ? -1 : 1, d = sd * (90 + rng() * 240), w = 16 + rng() * 26, h = 18 + rng() * 60, dep = 16 + rng() * 20;
+      const s = s0 + rng() * CH, sd = rng() < 0.5 ? -1 : 1, d = sd * (120 + rng() * 260), w = 14 + rng() * 18, h = 16 + rng() * 48, dep = 14 + rng() * 16;
       bm.push(place(s, d, -0.5, w, h, dep)); bc.push(col.setHSL(0.08 + rng() * 0.1, 0.1 + rng() * 0.15, 0.55 + rng() * 0.35).clone());
     }
     g.add(this.inst(this.geo.box, this.mat.building, bm, bc));
@@ -272,11 +351,12 @@ export class World {
 
   /** Synchronously build the first chunks (used while the loading screen is up). */
   async preload(playerS, progress) {
+    if (!this.assetsLoaded) { this.assetsLoaded = true; await this.loadAssets((f) => progress && progress(f * 0.5)); }
     const ci = Math.floor(playerS / CH), ahead = Math.ceil(this.q.view / CH) + 1, total = ahead + 3;
     let n = 0;
     for (let i = ci - 2; i <= ci + ahead; i++) {
       if (!this.chunks.has(i)) { const c = this.buildChunk(i); this.scene.add(c); this.chunks.set(i, c); }
-      n++; if (progress) progress(n / total); await new Promise((r) => setTimeout(r, 0));
+      n++; if (progress) progress(0.5 + (n / total) * 0.5); await new Promise((r) => setTimeout(r, 0));
     }
   }
 }

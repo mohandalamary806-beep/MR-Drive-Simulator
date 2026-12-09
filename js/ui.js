@@ -32,8 +32,9 @@ const KEYS = [['W / ↑', 'k_throttle'], ['S / ↓', 'k_brake'], ['A D / ← →
 export class UI {
   constructor(settings, cb) {
     this.s = settings; this.cb = cb; this.tab = 'graphics'; this.current = 'loading'; this.prev = 'main'; this.carIdx = Math.max(0, CARS.findIndex((c) => c.id === settings.car));
-    this.toastT = 0;
+    this.toastT = 0; this.updState = { state: 'idle' }; this.version = '';
     this.gauge = $('#gauge').getContext('2d');
+    $('#upd-open').onclick = () => cb.update && cb.update.openReleases();
     this.buildTabs(); this.applyLang(); this.buildGarage();
     document.addEventListener('click', (e) => {
       const b = e.target.closest('[data-go]'); if (!b) return;
@@ -56,6 +57,7 @@ export class UI {
     document.documentElement.lang = this.s.lang; document.documentElement.dir = this.s.lang === 'ar' ? 'rtl' : 'ltr';
     $$('[data-t]').forEach((el) => (el.textContent = this.t(el.dataset.t)));
     this.buildTabs(); this.buildSettings(); this.renderGarage();
+    if (this.current === 'update') this.renderUpdate(this.updState);
   }
 
   show(name) {
@@ -72,6 +74,7 @@ export class UI {
       case 'garage': this.show('garage'); cb.preview(); break;
       case 'main': this.show('main'); cb.preview(); break;
       case 'settings': this.prev = this.current; this.show('settings'); break;
+      case 'update': this.prev = this.current; this.show('update'); this.openUpdate(); break;
       case 'back': this.show(this.prev || 'main'); break;
       case 'resume': cb.resume(); break;
       case 'restart': cb.restart(); break;
@@ -83,7 +86,7 @@ export class UI {
   // ---------- settings ----------
   buildTabs() {
     const el = $('#tabs'); el.innerHTML = '';
-    for (const tab of ['graphics', 'audio', 'gameplay', 'controls']) {
+    for (const tab of ['graphics', 'audio', 'gameplay', 'controls', 'credits']) {
       const b = document.createElement('button'); b.textContent = this.t(tab); b.className = tab === this.tab ? 'on' : '';
       b.onclick = () => { this.tab = tab; this.buildTabs(); this.buildSettings(); this.cb.click && this.cb.click(); };
       el.appendChild(b);
@@ -91,6 +94,15 @@ export class UI {
   }
   buildSettings() {
     const body = $('#settings-body'); body.innerHTML = '';
+    if (this.tab === 'credits') {
+      const g = document.createElement('div'); g.className = 'credits';
+      g.innerHTML = `<div><b>BMW M5 F90</b><br>“2018 Bmw M5 F90” by Res1n — CC BY 4.0<br><span class="u">sketchfab.com/Res1n</span></div>
+        <div><b>Road props</b><br>City Kit (Roads) by Kenney — CC0<br><span class="u">kenney.nl</span></div>
+        <div><b>Asphalt &amp; sky</b><br>asphalt_02 and german_town_street by Poly Haven — CC0<br><span class="u">polyhaven.com</span></div>
+        <div><b>Engine</b><br>three.js (MIT) · Electron (MIT)</div>
+        <div class="muted">BMW, Mercedes-Benz and AMG are trademarks of their respective owners. Non-commercial fan project.</div>`;
+      body.appendChild(g); return;
+    }
     if (this.tab === 'controls') {
       const g = document.createElement('div'); g.className = 'keys';
       KEYS.forEach(([k, a]) => { g.insertAdjacentHTML('beforeend', `<kbd>${k}</kbd><span>${this.t(a)}</span>`); });
@@ -148,6 +160,38 @@ export class UI {
       b.onclick = () => { this.s.color = i; this.renderGarage(); this.cb.carChanged(); this.cb.click && this.cb.click(); };
       sw.appendChild(b);
     });
+  }
+
+  // ---------- updates ----------
+  setVersion(v) { this.version = v; const el = $('#ver'); if (el) el.textContent = 'v' + v; }
+  openUpdate() {
+    const s = this.updState.state;
+    if (!this.cb.hasNative) { this.renderUpdate({ state: 'nobrowser' }); return; }
+    if (['available', 'downloading', 'ready'].includes(s)) this.renderUpdate(this.updState);
+    else { this.renderUpdate({ state: 'checking' }); this.cb.update.check(); }
+  }
+  setUpdateState(s) {
+    this.updState = s;
+    const b = $('.menu button[data-go=update]'); if (b) b.classList.toggle('has-update', ['available', 'downloading', 'ready'].includes(s.state));
+    if (this.current === 'update') this.renderUpdate(s);
+  }
+  renderUpdate(s) {
+    const t = (k) => this.t(k), text = $('#upd-text'), bar = $('#upd-bar'), wrap = bar.parentElement, prim = $('#upd-primary'), open = $('#upd-open'), notes = $('#upd-notes');
+    wrap.classList.remove('busy'); bar.style.width = '0%'; notes.textContent = ''; prim.style.display = 'none'; open.style.display = 'none'; prim.disabled = false;
+    $('#upd-ver').textContent = this.version ? `${t('upd_current')}: v${this.version}` : '';
+    const recheck = () => { this.renderUpdate({ state: 'checking' }); this.cb.update.check(); };
+    switch (s.state) {
+      case 'checking': wrap.classList.add('busy'); text.textContent = t('upd_checking'); break;
+      case 'available': text.textContent = `${t('upd_available')} (v${s.version})`; notes.textContent = s.notes || ''; prim.textContent = t('upd_install'); prim.style.display = ''; prim.onclick = () => { prim.disabled = true; this.cb.update.download(); }; break;
+      case 'downloading': bar.style.width = (s.percent || 0) + '%'; text.textContent = `${t('upd_downloading')} ${s.percent || 0}%`; break;
+      case 'ready': bar.style.width = '100%'; text.textContent = t('upd_ready'); clearTimeout(this.instT); this.instT = setTimeout(() => this.cb.update.install(), 1500); break;
+      case 'uptodate': text.textContent = t('upd_uptodate'); prim.textContent = t('upd_check'); prim.style.display = ''; prim.onclick = recheck; break;
+      case 'portable': text.textContent = t('upd_portable'); open.style.display = ''; break;
+      case 'dev': text.textContent = t('upd_dev'); if (s.url) open.style.display = ''; break;
+      case 'nobrowser': text.textContent = t('upd_nobrowser'); break;
+      case 'error': text.textContent = `${t('upd_error')} ${s.message || ''}`; prim.textContent = t('upd_retry'); prim.style.display = ''; prim.onclick = recheck; if (s.url) open.style.display = ''; break;
+      default: text.textContent = '';
+    }
   }
 
   // ---------- HUD ----------

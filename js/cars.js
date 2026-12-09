@@ -5,14 +5,14 @@ const BITURBO = [[800, 0.35], [1500, 0.78], [1900, 1], [5400, 1], [6000, 0.97], 
 export const CARS = [
   {
     id: 'm5', brand: 'BMW', name: 'M5 Competition', tag: 'F90',
-    mass: 1985, wheelbase: 2.98, ovF: 0.92, ovR: 1.07, width: 1.90, track: 1.62, fw: 0.52, cgH: 0.54, wheelR: 0.345,
+    mass: 1985, wheelbase: 2.98, ovF: 0.92, ovR: 1.07, width: 1.90, track: 1.62, fw: 0.52, cgH: 0.54, wheelR: 0.355,
     cd: 0.33, area: 2.35, cl: 0.09,
     peakTorque: 750, torque: BITURBO, idle: 800, redline: 7000, cylinders: 8, launchRpm: 3200,
     gears: [5.00, 3.20, 2.14, 1.72, 1.31, 1.00, 0.82, 0.64], final: 3.15, reverse: 3.4,
     driveFront: 0.30, gripF: 1.07, gripR: 1.10, maxKph: 305, hp: 625, zeroTo100: 3.3,
     shape: { beltY: 0.98, hoodY: 0.99, noseY: 0.66, tailY: 0.97, wf: 1.17, rf: 0.50, rr: -0.80, bf: -1.42, roofY: 1.42, spoiler: 'lip' },
     colors: [0x1c4fa8, 0x15171a, 0xe9ecef, 0xa6171d, 0x5d636b, 0x1d5a3a],
-    badge: 'bmw', grille: 'kidney', sound: { pitch: 1.0, rough: 1.0 },
+    badge: 'bmw', grille: 'kidney', sound: { pitch: 1.0, rough: 1.0 }, model: 'assets/cars/m5.glb',
   },
   {
     id: 'm3', brand: 'BMW', name: 'M3 Competition', tag: 'G80',

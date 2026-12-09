@@ -2,6 +2,7 @@ import * as THREE from '../vendor/three.module.js';
 import { CARS, carById } from './cars.js';
 import { Vehicle } from './physics.js';
 import { buildCar } from './carModel.js';
+import { loadGlbCar, buildGlbCar } from './glbCar.js';
 import { World, QUALITY, TOD } from './world.js';
 import { Traffic } from './traffic.js';
 import { GameAudio } from './audio.js';
@@ -36,6 +37,7 @@ const audio = new GameAudio();
 const input = new Input(stage);
 const veh = new Vehicle(carById(settings.car));
 let car = null;
+const glbTemplates = {}; // real glTF cars, keyed by car id
 let state = 'loading'; // loading | menu | playing | paused
 let camMode = 'interior';
 let lights = false, impact = 0, acc = 0, viewShift = 0, viewShiftT = 0;
@@ -59,6 +61,7 @@ const ui = new UI(settings, {
   restart: () => startDrive(),
   mainMenu: () => toMenu(),
   quit: () => (native ? native.quit() : window.close()),
+  hasNative: !!native, update: native ? native.update : null,
   carChanged: () => { spawnCar(); saveSettings(settings); },
   setting: (k, v) => applySetting(k, v),
 });
@@ -98,7 +101,8 @@ function spawnCar() {
   const spec = carById(settings.car);
   if (car) { scene.remove(car.root); car.dispose(); }
   veh.setSpec(spec);
-  car = buildCar(spec, spec.colors[settings.color] != null ? spec.colors[settings.color] : spec.colors[0]);
+  const colour = spec.colors[settings.color] != null ? spec.colors[settings.color] : spec.colors[0];
+  car = glbTemplates[spec.id] ? buildGlbCar(spec, glbTemplates[spec.id], colour) : buildCar(spec, colour);
   car.root.traverse((o) => { if (o.isMesh) o.castShadow = o.castShadow !== false; });
   scene.add(car.root);
   car.setHeadlights(lights); car.setView(camMode === 'interior' && state === 'playing');
@@ -296,11 +300,21 @@ async function boot() {
   world.setQuality(QUALITY[settings.quality]);
   applyTime();
   audio.setVolumes({ master: settings.master, engine: settings.engine, music: settings.music, sfx: settings.sfx });
-  await world.preload(0, (f) => ui.setLoading(f));
+  const loadModels = (async () => { // real car models (falls back to the built-in procedural cars if a file is missing)
+    for (const c of CARS) if (c.model) { try { glbTemplates[c.id] = await loadGlbCar(new URL('../' + c.model, import.meta.url).href); } catch (e) { console.warn('model failed', c.id, e); } }
+  })();
+  await world.preload(0, (f) => ui.setLoading(f * 0.75));
+  await loadModels; ui.setLoading(1);
+  applyTime();
   spawnCar(); state = 'menu';
   traffic.setCount(Math.min(TRAFFIC[settings.traffic], 6), 0);
   for (let i = 0; i < 4; i++) { rig.update(0.016, veh, car, { yaw: 0, pitch: 0 }, { shake: 0, orbitRadius: 7.6 }); }
   ui.setLoading(1);
+  if (native) { // in-game updater: shows a dot on the Update button when a newer GitHub release exists
+    native.update.onState((s) => ui.setUpdateState(s));
+    native.version().then((v) => ui.setVersion(v)).catch(() => {});
+    setTimeout(() => native.update.check().catch(() => {}), 4000);
+  }
   setTimeout(() => { ui.show('main'); enterMenuCamera(); }, 250);
   if (settings.fullscreen && !native) { /* browsers need a user gesture; Electron starts fullscreen itself */ }
   const unlock = () => { audio.init(); window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock); };

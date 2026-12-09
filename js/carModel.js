@@ -84,7 +84,7 @@ function makeWheel(R, side, caliperColor) {
 }
 
 /** Animated instrument cluster + infotainment textures. */
-function makeScreens(spec) {
+export function makeScreens(spec) {
   const cc = canvas(768, 256), cx = cc.getContext('2d'), ct = canvasTex(cc);
   const sc = canvas(512, 192), sx = sc.getContext('2d'), st = canvasTex(sc);
   const A0 = Math.PI * 0.75, A1 = Math.PI * 2.25;

@@ -61,7 +61,6 @@ const ui = new UI(settings, {
   restart: () => startDrive(),
   mainMenu: () => toMenu(),
   quit: () => (native ? native.quit() : window.close()),
-  hasNative: !!native, update: native ? native.update : null,
   carChanged: () => { spawnCar(); saveSettings(settings); },
   setting: (k, v) => applySetting(k, v),
 });
@@ -310,11 +309,6 @@ async function boot() {
   traffic.setCount(Math.min(TRAFFIC[settings.traffic], 6), 0);
   for (let i = 0; i < 4; i++) { rig.update(0.016, veh, car, { yaw: 0, pitch: 0 }, { shake: 0, orbitRadius: 7.6 }); }
   ui.setLoading(1);
-  if (native) { // in-game updater: shows a dot on the Update button when a newer GitHub release exists
-    native.update.onState((s) => ui.setUpdateState(s));
-    native.version().then((v) => ui.setVersion(v)).catch(() => {});
-    setTimeout(() => native.update.check().catch(() => {}), 4000);
-  }
   setTimeout(() => { ui.show('main'); enterMenuCamera(); }, 250);
   if (settings.fullscreen && !native) { /* browsers need a user gesture; Electron starts fullscreen itself */ }
   const unlock = () => { audio.init(); window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock); };
@@ -322,5 +316,22 @@ async function boot() {
   if (native) audio.init();
   requestAnimationFrame(frame);
 }
-boot();
+function showBootError(error) {
+  console.error('Horizon Drive failed to start:', error);
+  const message = $('#load-error');
+  const retry = $('#load-retry');
+  const hint = $('#screen-loading .muted[data-t="loading"]');
+  if (hint) hint.classList.add('hidden');
+  if (message) {
+    message.textContent = ui.t('loadError');
+    message.classList.remove('hidden');
+  }
+  if (retry) {
+    retry.textContent = ui.t('retry');
+    retry.classList.remove('hidden');
+    retry.onclick = () => window.location.reload();
+  }
+}
+
+boot().catch(showBootError);
 window.__hd = { startDrive, toMenu, veh, scene, camera, renderer, world, traffic, setCam, settings, pause, resume, input, ui };

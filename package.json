@@ -27,6 +27,7 @@
       "index.html",
       "css/**",
       "js/**",
+      "assets/**",
       "vendor/**",
       "build/icon.png",
       "package.json"

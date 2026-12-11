@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
-import { CARS, carById } from './cars.js';
+import { CARS, carById, carLength } from './cars.js';
 import { Vehicle } from './physics.js';
 import { buildCar } from './carModel.js';
 import { loadGlbCar, buildGlbCar } from './glbCar.js';
@@ -300,7 +300,7 @@ async function boot() {
   applyTime();
   audio.setVolumes({ master: settings.master, engine: settings.engine, music: settings.music, sfx: settings.sfx });
   const loadModels = (async () => { // real car models (falls back to the built-in procedural cars if a file is missing)
-    for (const c of CARS) if (c.model) { try { glbTemplates[c.id] = await loadGlbCar(new URL('../' + c.model, import.meta.url).href); } catch (e) { console.warn('model failed', c.id, e); } }
+    for (const c of CARS) if (c.model) { try { glbTemplates[c.id] = await loadGlbCar(new URL('../' + c.model, import.meta.url).href, carLength(c)); } catch (e) { console.warn('model failed', c.id, e); } }
   })();
   await world.preload(0, (f) => ui.setLoading(f * 0.75));
   await loadModels; ui.setLoading(1);

@@ -66,7 +66,7 @@ js/ui.js, settings.js    Menus, translations     vendor/         three.js (MIT)
 Add a car by appending an entry to `js/cars.js` (mass, gearing, torque, `shape` for the body outline).
 
 ## Notes
-- BMW, Mercedes-Benz and AMG names/logos are trademarks of their respective owners; this is a non-commercial fan project. All 3D models are procedural and original.
+- BMW, Mercedes-Benz and AMG names/logos are trademarks of their respective owners; this is a non-commercial fan project. The M3, E 63 S and GT R are procedural and original; the M5 uses a third-party model, see `assets/CREDITS` for its author and licence (CC BY-NC-SA 4.0: non-commercial use only).
 - MIT licensed (three.js is MIT as well, see `vendor/THREE-LICENSE.txt`).
 
 ---

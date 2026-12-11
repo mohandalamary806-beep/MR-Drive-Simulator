@@ -4,28 +4,23 @@ import { makeScreens } from './carModel.js';
 
 // Loads a real car model (glTF) and turns it into the same API the procedural cars expose:
 // spinning/steering wheels, rotating steering wheel, recolourable paint, head/tail lights and a live cluster.
-// Model credit: "BMW M5 CS (F90)" by fvrenbld (CC-BY-4.0) https://sketchfab.com/3d-models/bmw-m5-cs-f90-8f74fb3420e24213aaeea33dc99450a3
+// Model credit: "2018 BMW M5 (F90)" by OUTPISTON (CC BY-NC-SA 4.0) https://sketchfab.com/3d-models/2018-bmw-m5-f90-7e76fd2d8b6d4d29b3da2b87936f826d
 
 const V = THREE.Vector3;
-// The model must be +X forward, +Y up, +Z right. Its units and origin don't matter: prepare() rescales it to the
-// car's real length and puts the wheelbase centre on the origin with the tyres on the ground.
-// Part names refer to *material* names inside m5.glb (its node names are just Object_N).
+// m5.glb is Y-up, in metres, nose towards +Z and the driver on +X. prepare() turns it into the frame used below
+// (+X forward, +Y up, +Z right), rescales it to the car's real length and puts the wheelbase centre on the origin
+// with the tyres on the ground. Parts are found by *material* name (its node names are just Object_N).
 const MODEL = {
-  paintMat: /^DoorColor/i,
-  glassMat: /^Windowrf/i,
-  lensMat: /^Miscb1Mtl/i,              // head and tail light covers share one material
-  headMat: /^Misca0021/i,              // daytime running lights
-  tailMat: /^(Miscb20051|Brakelight)/i,
-  tyreMat: /^Meshestires/i,
-  spinMat: /^(Meshes|Miscdoorr|Hubrr|Hubrf0011)/i, // only the triangles inside a wheel cylinder spin
-  steerMat: /^Steeringwheel00[123]1/i,
-  roofMat: /^Bodyshell/i,
-  hide: /^(Minion|VehicleMobilePhone|Meshpart)/i, // dashboard toy + phone holder that block the driver's view
-  phoneMat: /^(LicensePlate1|Part\d)/i,           // the phone body is mixed into these materials, so it is cut out by position
+  paintMat: /_ext$/,                    // body panels: a white texture, so a colour multiply recolours it
+  glassMat: /_windows$/,                // windows and light covers
+  lightMat: /_lights$/,                 // head + tail lights (one atlas, split by position)
+  tyreMat: /_tyre$/,
+  spinMat: /_(tyre|wheel|rotor)$/,      // everything that rolls with the wheel
+  caliperMat: /_misc$/,                 // only the triangles inside a wheel are calipers
+  steerNode: 'Object_138',              // the steering wheel
 };
-const PHONE = { min: new V(0.42, 0.93, -0.32), max: new V(0.6, 1.2, -0.17) };
-// Steering wheel hub, in metres after normalisation.
-const STEER = { c: new V(0.29, 0.816, -0.392), tilt: 22 * Math.PI / 180 };
+const STEER_TILT = 18 * Math.PI / 180;  // steering column angle
+const ENDS = 1.9;                       // |x| beyond this is a head/tail light or light cover
 
 function ensureIndexed(g) {
   if (g.index) return g;
@@ -62,22 +57,15 @@ export async function loadGlbCar(url, length, onProgress) {
   return prepare(gltf.scene, length);
 }
 
-function tune(mat) {
-  const name = mat.name || '';
-  if (MODEL.paintMat.test(name)) { mat.metalness = 0.55; mat.roughness = 0.28; }
-  else if (MODEL.glassMat.test(name)) { mat.color.setHex(0x0b1219); mat.opacity = 0.6; mat.transparent = true; mat.depthWrite = false; mat.roughness = 0.05; }
-  else if (MODEL.roofMat.test(name)) { mat.color.setHex(0x101114); mat.roughness = 0.35; mat.metalness = 0.3; }
-  else if (MODEL.headMat.test(name)) mat.color.setHex(0xd9b84a);
-  else if (mat.color.r + mat.color.g + mat.color.b < 0.01) mat.color.setHex(0x141519); // textures are missing: lift pure black so shapes stay readable
-}
-
 function prepare(scene, length) {
   scene.updateMatrixWorld(true);
   const meshes = []; scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
-  new Set(meshes.map((m) => m.material)).forEach(tune);
 
-  // normalise scale and origin
-  const parts = meshes.map((m) => ({ name: m.name, mat: m.material, g: bake(m) }));
+  // bake every mesh into one frame: file (x, y, z) -> (z, y, -x), i.e. nose +Z -> +X and the right side -X -> +Z
+  const turn = new THREE.Matrix4().makeRotationY(Math.PI / 2);
+  const parts = meshes.map((m) => ({ name: m.name, mat: m.material, g: bake(m).applyMatrix4(turn) }));
+
+  // scale and origin from the tyres
   const all = new THREE.Box3(), tyres = new THREE.Box3(), p = new V();
   for (const { g, mat } of parts) {
     const pos = g.attributes.position, idx = g.index.array;
@@ -98,46 +86,58 @@ function prepare(scene, length) {
   }
   const centers = boxes.map((b) => b.getCenter(new V()));
   const radius = (boxes[0].max.y - boxes[0].min.y) / 2, halfW = (boxes[0].max.z - boxes[0].min.z) / 2;
-  const wheelOf = (x, y, z) => {
+  const insideWheel = (x, y, z) => {
     const i = quad(x, z), c = centers[i];
-    return Math.hypot(x - c.x, y - c.y) <= radius * 1.02 && Math.abs(z - c.z) <= halfW * 1.25 ? i : -1;
+    return Math.hypot(x - c.x, y - c.y) <= radius * 1.02 && Math.abs(z - c.z) <= halfW * 1.6 ? i : -1;
   };
+
+  // materials: tune what the file got wrong for a game
+  const tune = (mat) => {
+    const name = mat.name || '';
+    if (MODEL.paintMat.test(name)) { mat.metalness = 0.4; mat.roughness = 0.22; }
+    else if (MODEL.glassMat.test(name)) { mat.transmission = 0; mat.color.setHex(0x0b1219); mat.opacity = 0.5; mat.transparent = true; mat.depthWrite = false; mat.roughness = 0.05; }
+  };
+  new Set(parts.map((q) => q.mat)).forEach(tune);
 
   const tpl = new THREE.Group(); tpl.name = 'm5';
   const body = new THREE.Group(); body.name = 'body';
-  const steerParts = [], spinParts = [[], [], [], []];
+  const steerParts = [], spinParts = [[], [], [], []], calParts = [[], [], [], []];
   const paintMats = new Set(), headMats = new Set(), tailMats = new Set();
-  let headLens = null, tailLens = null;
+  let headLights = null, tailLights = null, clearLens = null;
 
-  for (const { name, mat, g: geo0 } of parts) {
+  for (const { name, mat, g } of parts) {
     const mname = mat.name || '';
-    if (MODEL.hide.test(mname)) continue;
-    let g = geo0;
-    if (MODEL.phoneMat.test(mname)) {
-      g = partition(geo0, 1, (x, y, z) => (x > PHONE.min.x && x < PHONE.max.x && y > PHONE.min.y && y < PHONE.max.y && z > PHONE.min.z && z < PHONE.max.z ? 0 : -1))[0];
-      if (!g) continue;
-    }
-    const mk = (geo, material, parent, list) => { const o = new THREE.Mesh(geo, material); o.name = name; o.castShadow = !MODEL.glassMat.test(mname); if (list) list.push(o); if (parent) parent.add(o); };
+    const mk = (geo, material, parent, list) => { const o = new THREE.Mesh(geo, material); o.name = name; o.castShadow = !MODEL.glassMat.test(mname); if (list) list.push(o); if (parent) parent.add(o); return o; };
+    if (name === MODEL.steerNode) { mk(g, mat, null, steerParts); continue; }
     if (MODEL.paintMat.test(mname)) paintMats.add(mat);
-    if (MODEL.headMat.test(mname)) headMats.add(mat);
-    if (MODEL.tailMat.test(mname)) tailMats.add(mat);
-    if (MODEL.steerMat.test(mname)) { mk(g, mat, null, steerParts); continue; }
-    if (MODEL.lensMat.test(mname)) {
-      if (!headLens) {
-        headLens = mat.clone(); headLens.color.setHex(0xdfe8f0); headLens.opacity = 0.35; headLens.depthWrite = false;
-        tailLens = mat.clone(); tailLens.color.setHex(0x8c0d0a); tailLens.opacity = 0.85;
-        headMats.add(headLens); tailMats.add(tailLens);
-      }
-      const [rest, front, rear] = partition(g, 2, (x) => (x > 1.6 ? 0 : x < -1.6 ? 1 : -1));
-      if (rest) mk(rest, mat, body);
-      if (front) mk(front, headLens, body);
-      if (rear) mk(rear, tailLens, body);
+
+    if (MODEL.spinMat.test(mname)) { // each wheel part sits on exactly one corner
+      partition(g, 4, (x, _y, z) => quad(x, z)).slice(1).forEach((geo, i) => { if (geo) mk(geo, mat, null, spinParts[i]); });
       continue;
     }
-    if (MODEL.spinMat.test(mname)) {
-      const [rest, ...wheelGeos] = partition(g, 4, wheelOf);
+    if (MODEL.caliperMat.test(mname)) {
+      const [rest, ...cal] = partition(g, 4, insideWheel);
       if (rest) mk(rest, mat, body);
-      wheelGeos.forEach((geo, i) => { if (geo) mk(geo, mat, null, spinParts[i]); });
+      cal.forEach((geo, i) => { if (geo) mk(geo, mat, null, calParts[i]); });
+      continue;
+    }
+    if (MODEL.lightMat.test(mname)) { // head lights at the nose, tail lights at the back, the rest stays as it is
+      if (!headLights) {
+        headLights = mat.clone(); tailLights = mat.clone();
+        for (const m of [headLights, tailLights]) m.emissiveMap = m.map;
+        headMats.add(headLights); tailMats.add(tailLights);
+      }
+      const [rest, head, tail] = partition(g, 2, (x) => (x > ENDS ? 0 : x < -ENDS ? 1 : -1));
+      if (rest) mk(rest, mat, body);
+      if (head) mk(head, headLights, body);
+      if (tail) mk(tail, tailLights, body);
+      continue;
+    }
+    if (MODEL.glassMat.test(mname)) { // light covers stay almost clear so the lamps behind them show
+      if (!clearLens) { clearLens = mat.clone(); clearLens.color.setHex(0xdfe8f0); clearLens.opacity = 0.16; }
+      const [win, lens] = partition(g, 1, (x) => (Math.abs(x) > ENDS ? 0 : -1));
+      if (win) mk(win, mat, body);
+      if (lens) mk(lens, clearLens, body);
       continue;
     }
     mk(g, mat, body);
@@ -147,14 +147,17 @@ function prepare(scene, length) {
     const pivot = new THREE.Group(); pivot.name = 'wheel' + i; pivot.position.copy(c);
     const spin = new THREE.Group(); spin.name = 'spin' + i; pivot.add(spin);
     spinParts[i].forEach((o) => { o.position.copy(c).negate(); spin.add(o); });
+    calParts[i].forEach((o) => { o.position.copy(c).negate(); pivot.add(o); });
     body.add(pivot);
   });
-  const steer = new THREE.Group(); steer.name = 'steer'; steer.position.copy(STEER.c);
-  steerParts.forEach((o) => { o.position.copy(STEER.c).negate(); steer.add(o); });
+  const steerBox = new THREE.Box3(); steerParts.forEach((o) => { o.geometry.computeBoundingBox(); steerBox.union(o.geometry.boundingBox); });
+  const hub = steerBox.getCenter(new V());
+  const steer = new THREE.Group(); steer.name = 'steer'; steer.position.copy(hub);
+  steerParts.forEach((o) => { o.position.copy(hub).negate(); steer.add(o); });
   body.add(steer);
   tpl.add(body);
-  const steerAxis = new V(-Math.cos(STEER.tilt), Math.sin(STEER.tilt), 0);
-  tpl.userData = { paintMats, headMats, tailMats, steerAxis };
+  const steerAxis = new V(-Math.cos(STEER_TILT), Math.sin(STEER_TILT), 0);
+  tpl.userData = { paintMats, headMats, tailMats, steerAxis, hub };
   return tpl;
 }
 
@@ -190,7 +193,7 @@ export function buildGlbCar(spec, tpl, colorHex) {
   const api = {
     root, tilt, wheels, eye, spots, spec, paint: paints[0], isGlb: true,
     setView(isInterior) { glassMeshes.forEach((m) => (m.visible = !isInterior)); interiorGroup.visible = isInterior; },
-    setColor(hex) { paints.forEach((m) => { m.map = null; m.color.setHex(hex); m.needsUpdate = true; }); },
+    setColor(hex) { paints.forEach((m) => { m.color.setHex(hex); m.needsUpdate = true; }); },
     setHeadlights(on) { headMats.forEach((m) => emissive(m, on ? 1.6 : 0.25)); spots.forEach((p) => (p.intensity = on ? 90 : 0)); },
     updateScreens(d, full) { scr.draw(d); },
     animate(dt, veh, brake, reverse, tl) {

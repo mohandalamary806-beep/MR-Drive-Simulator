@@ -2,22 +2,26 @@ import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/GLTFLoader.js';
 import { makeScreens } from './carModel.js';
 
-// Loads a real car model (glTF) and turns it into the same API the procedural cars expose:
-// spinning/steering wheels, rotating steering wheel, recolourable paint, head/tail lights and a live cluster.
+// Loads the bundled M5 glTF and exposes the same car API as the procedural model:
+// animated wheels, recolourable paint, head/tail lights and a live instrument cluster.
 // Model credit: "2018 Bmw M5 F90" by Res1n (CC-BY-4.0) https://sketchfab.com/3d-models/2018-bmw-m5-f90-5478e978bd634337adc8e3dc413fbfa3
 
 const V = THREE.Vector3;
-// Everything below is expressed in the *raw* model space of 2018_bmw_m5_f90.glb: +X forward, +Y up, +Z right.
+// The bundled M5 asset is exported at a different scale and with a large world offset.
+// prepare() recentres it, places its wheels on y=0 and scales its length to the physics car.
+// After GLTFLoader applies the asset's scene transform, its axes are already +X forward,
+// +Y up and +Z across the car.
 const RAW = {
-  wheelMidX: 0.105, midZ: 0.03,
-  steer: { c: new V(0.38, 0.92, -0.37), tilt: 20 * Math.PI / 180, R: 0.2, back: -0.075, front: 0.045 },
-  hide: /ENGINE|M_Engine|undercarriage|gauge_emissive_001/i,
-  wheelNode: /EXT_Tyre|M_Rim_|M_RimBadge|rimsiulver|Rim_Blurred_0|Brake_Disk/i,
-  caliperNode: /Brake_Caliper/i,
-  glassMat: /EXt_GLASS/i,
-  paintMat: /^Carpaint$/i,
-  headMat: /LightEmissive|blinkerfront/i,
-  tailMat: /^(reartail|rearred|reargfs|redg)$/i,
+  targetLength: 4.95,
+  wheelMidX: 0,
+  midZ: 0,
+  hide: /ENGINEBLOCK|FUELTANK|undercarriage|gauge_emissive_001/i,
+  wheelNode: /Meshestires|Meshesrotor|Hubrf|Hubrr|Brake_Disk/i,
+  caliperNode: /Brake_Caliper|Caliper/i,
+  glassMat: /Window|Glass/i,
+  paintMat: /Bodyshell|Bonnet|Boot|DoorColor/i,
+  headMat: /Indicatorrf|Headlight|FrontLight/i,
+  tailMat: /Brakelight|RearTail|RearLight/i,
 };
 
 function ensureIndexed(g) {
@@ -27,10 +31,13 @@ function ensureIndexed(g) {
   g.setIndex(new THREE.BufferAttribute(a, 1));
   return g;
 }
-function bake(mesh) {
+function bake(mesh, normalizeMatrix) {
   const g = ensureIndexed(mesh.geometry.clone());
   g.applyMatrix4(mesh.matrixWorld);
   if (mesh.matrixWorld.determinant() < 0) { const a = g.index.array; for (let i = 0; i < a.length; i += 3) { const t = a[i + 1]; a[i + 1] = a[i + 2]; a[i + 2] = t; } }
+  // Convert the source asset's offset / oversized coordinates into the game car's local space.
+  g.applyMatrix4(normalizeMatrix);
+  g.computeVertexNormals();
   return g;
 }
 /** Splits an indexed geometry into sub-geometries sharing the vertex buffers. classify() returns -1 (keep) or a bucket id. */
@@ -57,17 +64,24 @@ export async function loadGlbCar(url, onProgress) {
 
 function prepare(scene) {
   scene.updateMatrixWorld(true);
-  const S = RAW.steer, n = new V(-Math.cos(S.tilt), Math.sin(S.tilt), 0);
-  const inSteer = (x, y, z) => {
-    const dx = x - S.c.x, dy = y - S.c.y, dz = z - S.c.z, along = dx * n.x + dy * n.y + dz * n.z;
-    if (along < S.back || along > S.front) return false;
-    return dx * dx + dy * dy + dz * dz - along * along < S.R * S.R;
-  };
+
+  // This GLB was exported with its car around Z=-50 and roughly four times too large.
+  // Normalize the whole scene using its actual transformed bounds instead of assuming
+  // the coordinates/names from a different M5 export.
+  const sourceBounds = new THREE.Box3().setFromObject(scene);
+  const sourceSize = sourceBounds.getSize(new V());
+  if (!Number.isFinite(sourceSize.x) || sourceSize.x < 1 || sourceSize.y < 0.5 || sourceSize.z < 1) {
+    throw new Error('The BMW model has invalid dimensions.');
+  }
+  const sourceCenter = sourceBounds.getCenter(new V());
+  const scale = RAW.targetLength / sourceSize.x;
+  const translate = new THREE.Matrix4().makeTranslation(-sourceCenter.x, -sourceBounds.min.y, -sourceCenter.z);
+  const normalizeMatrix = new THREE.Matrix4().makeScale(scale, scale, scale).multiply(translate);
   const quad = (x, _y, z) => (x > RAW.wheelMidX ? 0 : 2) + (z > RAW.midZ ? 1 : 0);
 
   const tpl = new THREE.Group(); tpl.name = 'm5';
   const body = new THREE.Group(); body.name = 'body';
-  const steerParts = [], spinParts = [[], [], [], []], calParts = [[], [], [], []];
+  const spinParts = [[], [], [], []], calParts = [[], [], [], []];
   const glass = [], paintMats = new Set(), headMats = new Set(), tailMats = new Set();
   const meshes = []; scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
 
@@ -78,16 +92,16 @@ function prepare(scene) {
     if (RAW.paintMat.test(mname)) paintMats.add(mat);
     if (RAW.headMat.test(mname)) headMats.add(mat);
     if (RAW.tailMat.test(mname)) tailMats.add(mat);
-    const g = bake(m);
+    const g = bake(m, normalizeMatrix);
     const mk = (geo, parent, list) => { const o = new THREE.Mesh(geo, mat); o.name = m.name; o.castShadow = !RAW.glassMat.test(mname); if (list) list.push(o); if (parent) parent.add(o); return o; };
-    if (RAW.wheelNode.test(m.name) || RAW.caliperNode.test(m.name)) {
-      const isCal = RAW.caliperNode.test(m.name), parts = partition(g, 4, (x, y, z) => quad(x, y, z));
+    if (RAW.wheelNode.test(label) || RAW.caliperNode.test(label)) {
+      const isCal = RAW.caliperNode.test(label), parts = partition(g, 4, (x, y, z) => quad(x, y, z));
       parts.slice(1).forEach((geo, i) => { if (geo) mk(geo, null, (isCal ? calParts : spinParts)[i]); });
       continue;
     }
-    const parts = partition(g, 1, (x, y, z) => (inSteer(x, y, z) ? 0 : -1));
-    if (parts[0]) mk(parts[0], body, RAW.glassMat.test(mname) ? glass : null);          // everything that is not the steering wheel
-    if (parts[1]) mk(parts[1], null, steerParts);                                          // steering wheel parts
+    // The bundled asset merges several interior pieces under generic Object_* names;
+    // keep those meshes intact rather than cutting the steering wheel using stale coordinates.
+    mk(g, body, RAW.glassMat.test(mname) ? glass : null);
   }
 
   // wheel centres from the tyres' bounding boxes
@@ -99,11 +113,8 @@ function prepare(scene) {
     calParts[i].forEach((o) => { o.position.copy(c).negate(); pivot.add(o); });
     body.add(pivot);
   });
-  const steer = new THREE.Group(); steer.name = 'steer'; steer.position.copy(S.c);
-  steerParts.forEach((o) => { o.position.copy(S.c).negate(); steer.add(o); });
-  body.add(steer);
   tpl.add(body);
-  tpl.userData = { glass, paintMats, headMats, tailMats, steerAxis: n, centers };
+  tpl.userData = { glass, paintMats, headMats, tailMats, centers };
   return tpl;
 }
 
@@ -120,11 +131,10 @@ export function buildGlbCar(spec, tpl, colorHex) {
   tilt.add(model);
   const ud = tpl.userData;
   const wheels = [0, 1, 2, 3].map((i) => ({ pivot: model.getObjectByName('wheel' + i), spin: model.getObjectByName('spin' + i), front: i < 2 }));
-  const steerObj = model.getObjectByName('steer');
   // per-car copies of materials we recolour so a rebuild never leaks state
   const paints = [];
   model.traverse((o) => { if (o.isMesh && ud.paintMats.has(o.material)) { if (!o.userData.paint) { o.material = o.material.clone(); } paints.push(o.material); } });
-  const glassMeshes = []; model.traverse((o) => { if (o.isMesh && /EXt_GLASS/i.test(o.material.name)) glassMeshes.push(o); });
+  const glassMeshes = []; model.traverse((o) => { if (o.isMesh && RAW.glassMat.test((o.material && o.material.name) || '')) glassMeshes.push(o); });
   const eye = new V(-0.37, 1.09, 0.3);
   const spots = [];
   for (const sd of [-1, 1]) {
@@ -144,7 +154,6 @@ export function buildGlbCar(spec, tpl, colorHex) {
     updateScreens(d, full) { scr.draw(d); },
     animate(dt, veh, brake, reverse, tl) {
       wheels.forEach((w, i) => { if (!w.spin) return; w.spin.rotation.z -= veh.omega[i] * dt; if (w.front) w.pivot.rotation.y = -veh.steer; });
-      if (steerObj) steerObj.quaternion.setFromAxisAngle(ud.steerAxis, -veh.steer * 11);
       const k = brake > 0.05 ? 3.2 : tl ? 1.2 : 0.2;
       tailMats.forEach((m) => emissive(m, k, 0xff2a1a));
     },

@@ -1,5 +1,44 @@
-// All sound is synthesised with WebAudio (no audio files needed).
+// Engine = real recording (assets/audio/engine_bank.*) played through a WebAudio "loop bank",
+// everything else (idle, wind, road, tyres, horn, crashes, radio) is synthesised.
+// If the recording cannot be loaded the original fully-synthesised engine is used instead.
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+const smooth01 = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+
+// Output level of the recorded loops (they are RMS-normalised to 0.1 in the bank).
+const REC_ON = 3.0;   // loaded (throttle) loops
+const REC_OFF = 1.3;  // coasting / engine-braking loops
+// The recording has sharp pops/burbles (crest factor ~5), so the loaded loops go through a tanh soft-clipper:
+// bus gain is scaled by SHAPE_IN and the WaveShaper curve is tanh(u / SHAPE_IN), i.e. tanh(x) overall.
+const SHAPE_IN = 0.5;
+
+// Equal-power crossfade weights between loops sorted by ridge frequency R (log-spaced).
+export function loopWeights(loops, R) {
+  const n = loops.length, w = new Array(n).fill(0);
+  if (!n) return w;
+  if (R <= loops[0].R) { w[0] = 1; return w; }
+  if (R >= loops[n - 1].R) { w[n - 1] = 1; return w; }
+  let i = 0; while (i < n - 2 && R >= loops[i + 1].R) i++;
+  const f = Math.log(R / loops[i].R) / Math.log(loops[i + 1].R / loops[i].R);
+  w[i] = Math.cos(f * Math.PI / 2); w[i + 1] = Math.sin(f * Math.PI / 2);
+  return w;
+}
+
+// Pure function: engine rpm + throttle -> playback rate / gain of every loop.
+// `R` is the pitch of the recording's dominant engine order that this rpm corresponds to
+// (rpm = R * rpmPerHz / pitch); each loop is resampled by R / loop.R so the pitch follows the revs.
+export function mixEngine(bank, rpm, load, pitch = 1) {
+  const R = (rpm * pitch) / bank.rpmPerHz;
+  const hi = smooth01((R - 175) / 85);                    // ~3000 rpm -> ~4400 rpm: coast loops hand over to the filtered load loops
+  const wOn = loopWeights(bank.on, R), wOff = loopWeights(bank.off, R);
+  const gOn = Math.max(load, 0.22 * hi), gOff = (1 - load) * (1 - hi);
+  return {
+    R,
+    on: bank.on.map((l, i) => ({ rate: clamp(R / l.R, 0.35, 2), gain: wOn[i] * gOn })),
+    off: bank.off.map((l, i) => ({ rate: clamp(R / l.R, 0.35, 2), gain: wOff[i] * gOff })),
+    lp: 1100 + 13000 * Math.pow(clamp(load, 0, 1), 0.6),   // off-throttle = duller
+    blend: smooth01((rpm - 1300) / 1100),                  // 0 = synth only (idle) ... 1 = recording only
+  };
+}
 
 export class GameAudio {
   constructor() {
@@ -9,6 +48,8 @@ export class GameAudio {
     this.engineOn = false;
     this.musicOn = true;
     this.hornOn = false;
+    this.bank = null;   // recorded engine loops (set by loadBank)
+    this.loadS = 0;     // smoothed throttle for the recorded engine
   }
 
   init() {
@@ -24,6 +65,7 @@ export class GameAudio {
     this.musicBus.connect(this.master); // music is not muffled by the cabin
     this.noise = this.makeNoise(2);
     this.buildEngine(); this.buildAmbience();
+    this.loadBank();
     this.applyVolumes();
     this.startMusic();
   }
@@ -79,6 +121,33 @@ export class GameAudio {
     this.hornG.connect(hf); hf.connect(this.sfxBus);
   }
 
+  /** Loads assets/audio/engine_bank.{json,wav} and builds one looping source per loop (silent until update() drives it). */
+  async loadBank() {
+    const c = this.ctx;
+    try {
+      const base = new URL('../assets/audio/', import.meta.url).href;
+      const man = await (await fetch(base + 'engine_bank.json')).json();
+      const buf = await c.decodeAudioData(await (await fetch(base + 'engine_bank.wav')).arrayBuffer());
+      this.sOnBus = c.createGain(); this.sOnBus.gain.value = 0;
+      this.sOffBus = c.createGain(); this.sOffBus.gain.value = 0;
+      this.sShaper = c.createWaveShaper();
+      const cv = new Float32Array(2048); for (let i = 0; i < cv.length; i++) cv[i] = Math.tanh(((i / (cv.length - 1)) * 2 - 1) / SHAPE_IN);
+      this.sShaper.curve = cv;
+      this.sLP = c.createBiquadFilter(); this.sLP.type = 'lowpass'; this.sLP.Q.value = 0.6; this.sLP.frequency.value = 12000;
+      this.sOnBus.connect(this.sShaper); this.sShaper.connect(this.sLP); this.sLP.connect(this.engineBus); this.sOffBus.connect(this.engineBus);
+      const on = [], off = [];
+      for (const l of man.loops) {
+        const src = c.createBufferSource(); src.buffer = buf; src.loop = true; src.loopStart = l.loopStart; src.loopEnd = l.loopEnd;
+        const g = c.createGain(); g.gain.value = 0;
+        src.connect(g); g.connect(l.kind === 'on' ? this.sOnBus : this.sOffBus);
+        src.start(0, l.loopStart + Math.random() * (l.loopEnd - l.loopStart));
+        (l.kind === 'on' ? on : off).push({ R: l.R, src, g });
+      }
+      on.sort((a, b) => a.R - b.R); off.sort((a, b) => a.R - b.R);
+      this.bank = { rpmPerHz: man.rpmPerHz, on, off };
+    } catch (e) { console.warn('Engine recording unavailable, using synthesised engine:', e); this.bank = null; }
+  }
+
   buildAmbience() {
     const c = this.ctx;
     this.windSrc = this.noiseSrc(); this.windF = c.createBiquadFilter(); this.windF.type = 'lowpass'; this.windF.frequency.value = 700;
@@ -98,7 +167,7 @@ export class GameAudio {
     this.engineOn = false;
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    [this.eOut, this.inG, this.turboG, this.windG, this.roadG, this.tireG].forEach((g) => g.gain.setTargetAtTime(0, t, 0.1));
+    [this.eOut, this.inG, this.turboG, this.windG, this.roadG, this.tireG, this.sOnBus, this.sOffBus].forEach((n) => n && n.gain.setTargetAtTime(0, t, 0.1));
   }
 
   /** Called every frame while driving. */
@@ -114,8 +183,20 @@ export class GameAudio {
     set(this.eg[0].gain, 0.5); set(this.eg[1].gain, 0.35); set(this.eg[2].gain, 0.05 * rough * (0.4 + load)); set(this.eg[3].gain, 0.45);
     set(this.eFilter.frequency, 350 + rpm * 0.55 + load * 1400 + (this.interior ? 0 : 900));
     const lim = st.limiter ? (Math.sin(t * 90) > 0 ? 0.2 : 1) : 1;
-    set(this.eOut.gain, (0.16 + 0.22 * load + 0.06 * (rpm / 7000)) * lim, 0.02);
-    set(this.inF.frequency, 500 + rpm * 0.4); set(this.inG.gain, 0.03 + load * 0.1 * (rpm / 6000));
+    // recorded engine: pitch follows rpm, loops crossfade by rpm, throttle blends loaded <-> coasting
+    let yw = 1; // weight of the synthesised engine (1 = only synth, e.g. at idle or if the recording is missing)
+    if (this.bank && sp.rec !== 0) {
+      this.loadS += (load - this.loadS) * clamp(dt * 14, 0, 1);
+      const m = mixEngine(this.bank, rpm, this.loadS, sp.rec || 1);
+      const sw = Math.sin(smooth01((rpm - 1300) / 1100) * Math.PI / 2); yw = Math.sqrt(Math.max(0, 1 - sw * sw));
+      this.bank.on.forEach((l, i) => { set(l.src.playbackRate, m.on[i].rate, 0.025); set(l.g.gain, m.on[i].gain, 0.03); });
+      this.bank.off.forEach((l, i) => { set(l.src.playbackRate, m.off[i].rate, 0.025); set(l.g.gain, m.off[i].gain, 0.03); });
+      set(this.sOnBus.gain, REC_ON * SHAPE_IN * (0.75 + 0.25 * clamp(rpm / 7000, 0, 1)) * lim * sw, 0.02);
+      set(this.sOffBus.gain, REC_OFF * lim * sw, 0.02);
+      set(this.sLP.frequency, m.lp + (this.interior ? 0 : 3000), 0.05);
+    }
+    set(this.eOut.gain, (0.16 + 0.22 * load + 0.06 * (rpm / 7000)) * lim * yw, 0.02);
+    set(this.inF.frequency, 500 + rpm * 0.4); set(this.inG.gain, (0.03 + load * 0.1 * (rpm / 6000)) * (0.3 + 0.7 * yw));
     // turbo
     this.boost += (load * clamp((rpm - 2200) / 3500, 0, 1) - this.boost) * clamp(dt * 3, 0, 1);
     set(this.turbo.frequency, 1800 + rpm * 1.1); set(this.turboG.gain, this.boost * 0.012);

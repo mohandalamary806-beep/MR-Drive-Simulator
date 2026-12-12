@@ -96,6 +96,7 @@ export class UI {
       g.innerHTML = `<div><b>BMW M5 F90</b><br>“2018 Bmw M5 F90” by Res1n — CC BY 4.0<br><span class="u">sketchfab.com/Res1n</span></div>
         <div><b>Road props</b><br>City Kit (Roads) by Kenney — CC0<br><span class="u">kenney.nl</span></div>
         <div><b>Asphalt &amp; sky</b><br>asphalt_02 and german_town_street by Poly Haven — CC0<br><span class="u">polyhaven.com</span></div>
+        <div><b>Engine sound</b><br>“Tuned BMW speeding up” by neilraouf — Freesound #474997<br><span class="u">freesound.org/s/474997</span></div>
         <div><b>Engine</b><br>three.js (MIT) · Electron (MIT)</div>
         <div class="muted">BMW, Mercedes-Benz and AMG are trademarks of their respective owners. Non-commercial fan project.</div>`;
       body.appendChild(g); return;

@@ -1,0 +1,55 @@
+{
+ "sampleRate": 48000,
+ "rpmPerHz": 17,
+ "loops": [
+  {
+   "id": "on196",
+   "kind": "on",
+   "R": 196.0,
+   "loopStart": 0.1,
+   "loopEnd": 1.0400833333333332
+  },
+  {
+   "id": "on300",
+   "kind": "on",
+   "R": 300.0,
+   "loopStart": 1.2900833333333332,
+   "loopEnd": 1.8197708333333333
+  },
+  {
+   "id": "on332",
+   "kind": "on",
+   "R": 332.0,
+   "loopStart": 2.069770833333333,
+   "loopEnd": 2.5638958333333335
+  },
+  {
+   "id": "on365",
+   "kind": "on",
+   "R": 365.0,
+   "loopStart": 2.8138958333333335,
+   "loopEnd": 3.8201875
+  },
+  {
+   "id": "off200",
+   "kind": "off",
+   "R": 200.0,
+   "loopStart": 4.0701875,
+   "loopEnd": 4.8690625
+  },
+  {
+   "id": "off178",
+   "kind": "off",
+   "R": 178.0,
+   "loopStart": 5.1190625,
+   "loopEnd": 5.92725
+  },
+  {
+   "id": "off158",
+   "kind": "off",
+   "R": 158.0,
+   "loopStart": 6.17725,
+   "loopEnd": 7.103770833333333
+  }
+ ]
+}

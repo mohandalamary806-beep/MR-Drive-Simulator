@@ -6,6 +6,7 @@
 | `props/kenney/*` — City Kit (Roads) | [Kenney](https://www.kenney.nl) | CC0 |
 | `textures/asphalt_*` — asphalt_02 (resized to 2K) | [Poly Haven](https://polyhaven.com) | CC0 |
 | `hdri/german_town_street_2k.hdr` — german_town_street (converted from the 4K EXR) | [Poly Haven](https://polyhaven.com) | CC0 |
+| `audio/engine_bank.*` — engine loops cut from "Tuned BMW speeding up" ([Freesound #474997](https://freesound.org/s/474997/)) | neilraouf | Check the licence shown on the Freesound page and follow its attribution/non-commercial terms |
 | three.js (`vendor/`) | three.js authors | MIT |
 
 BMW, Mercedes-Benz and AMG names and logos are trademarks of their respective owners. Non-commercial fan project, not affiliated with or endorsed by them.

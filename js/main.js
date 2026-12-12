@@ -317,7 +317,7 @@ async function boot() {
   requestAnimationFrame(frame);
 }
 function showBootError(error) {
-  console.error('Horizon Drive failed to start:', error);
+  console.error('Apex Drive failed to start:', error);
   const message = $('#load-error');
   const retry = $('#load-retry');
   const hint = $('#screen-loading .muted[data-t="loading"]');

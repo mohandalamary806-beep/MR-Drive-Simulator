@@ -1,4 +1,4 @@
-# Horizon Drive 🏁
+# Apex Drive 🏁
 **Realistic highway driving simulator** — BMW M & Mercedes-AMG, cockpit view, real vehicle physics, and a long endless highway.
 Built with **Three.js + Electron**, packaged as a Windows `.exe` that opens **full screen** automatically.
 
@@ -32,7 +32,7 @@ Requires Node.js 18+.
 **Option A — locally (on Windows):**
 ```bash
 npm install
-npm run dist       # → dist/HorizonDrive-Setup-1.0.0.exe (installer) + dist/HorizonDrive-Portable-1.0.0.exe
+npm run dist       # → dist/ApexDrive-Setup-1.0.0.exe (installer) + dist/ApexDrive-Portable-1.0.0.exe
 ```
 **Option B — GitHub does it for you:** push this repo to GitHub. The workflow in `.github/workflows/build.yml` builds the installer + portable `.exe` on every push (download from the *Actions → Artifacts* tab). Push a tag like `v1.0.0` to also publish a GitHub Release with the `.exe` files attached.
 
@@ -76,7 +76,7 @@ The old synthesised engine has been removed. `engine_bank.wav/.json` holds 7 sea
 
 # 🇪🇬 بالعربي
 
-**Horizon Drive** لعبة قيادة واقعية على طريق سريع طويل، تشتغل `exe` على الكمبيوتر وتفتح فول سكرين أول ما تدوس عليها.
+**Apex Drive** لعبة قيادة واقعية على طريق سريع طويل، تشتغل `exe` على الكمبيوتر وتفتح فول سكرين أول ما تدوس عليها.
 
 **اللي فيها:** قائمة بداية، جراج لاختيار العربية واللون، إعدادات (جرافيك / صوت / لعب / تحكم) بالعربي والإنجليزي، وقائمة إيقاف مؤقت.
 **العربيات:** BMW M5 و BMW M3 و Mercedes-AMG E63 و Mercedes-AMG GT R.

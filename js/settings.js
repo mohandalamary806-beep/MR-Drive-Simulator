@@ -1,4 +1,4 @@
-const KEY = 'horizon-drive-settings-v1';
+const KEY = 'apex-drive-settings-v1';
 
 export const DEFAULTS = {
   lang: 'en', quality: 'high', resScale: 1, fov: 75, timeOfDay: 'day', fpsLimit: 0, cameraShake: 0.6, showFps: false, fullscreen: true,
@@ -14,7 +14,7 @@ export function saveSettings(s) { try { localStorage.setItem(KEY, JSON.stringify
 
 export const I18N = {
   en: {
-    title1: 'HORIZON', title2: 'DRIVE', subtitle: 'Realistic highway driving simulator',
+    title1: 'APEX', title2: 'DRIVE', subtitle: 'Realistic highway driving simulator',
     start: 'Start driving', garage: 'Garage', settings: 'Settings', controls: 'Controls', quit: 'Quit game', back: 'Back', resume: 'Resume', restart: 'Restart run', mainMenu: 'Main menu', drive: 'Drive',
     paused: 'Paused', loading: 'Building the road…', hintMenu: '↑ ↓ to move · Enter to select · F11 fullscreen',
     graphics: 'Graphics', audio: 'Audio', gameplay: 'Gameplay',
@@ -30,7 +30,7 @@ export const I18N = {
     cam_interior: 'Interior camera', cam_chase: 'Chase camera', cam_cinematic: 'Cinematic camera', trans_auto: 'Automatic gearbox', trans_manual: 'Manual gearbox', lights_on: 'Headlights on', lights_off: 'Headlights off', radio_on: 'Radio on', radio_off: 'Radio off', reset: 'Car reset', crash: 'Impact!', ctrlHint: 'C camera · Esc pause · R reset',
   },
   ar: {
-    title1: 'HORIZON', title2: 'DRIVE', subtitle: 'محاكي قيادة واقعي على الطريق السريع',
+    title1: 'APEX', title2: 'DRIVE', subtitle: 'محاكي قيادة واقعي على الطريق السريع',
     start: 'ابدأ القيادة', garage: 'الجراج', settings: 'الإعدادات', controls: 'التحكم', quit: 'خروج من اللعبة', back: 'رجوع', resume: 'كمّل', restart: 'ابدأ من جديد', mainMenu: 'القائمة الرئيسية', drive: 'سوق',
     paused: 'إيقاف مؤقت', loading: 'بنجهّز الطريق…', hintMenu: '↑ ↓ للتنقل · Enter للاختيار · F11 شاشة كاملة',
     graphics: 'الجرافيك', audio: 'الصوت', gameplay: 'اللعب',

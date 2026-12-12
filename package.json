@@ -1,10 +1,10 @@
 {
-  "name": "horizon-drive",
-  "productName": "Horizon Drive",
+  "name": "apex-drive",
+  "productName": "Apex Drive",
   "version": "1.0.0",
   "description": "Realistic highway driving simulator (BMW M & Mercedes-AMG) built with Three.js and Electron.",
   "main": "main.js",
-  "author": "Horizon Drive contributors",
+  "author": "Apex Drive contributors",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
@@ -16,8 +16,8 @@
     "electron-builder": "^24.13.3"
   },
   "build": {
-    "appId": "com.horizondrive.game",
-    "productName": "Horizon Drive",
+    "appId": "com.apexdrive.game",
+    "productName": "Apex Drive",
     "directories": {
       "output": "dist"
     },
@@ -37,17 +37,17 @@
         "nsis",
         "portable"
       ],
-      "icon": "build/icon.png"
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "shortcutName": "Horizon Drive",
-      "artifactName": "HorizonDrive-Setup-${version}.${ext}"
+      "shortcutName": "Apex Drive",
+      "artifactName": "ApexDrive-Setup-${version}.${ext}"
     },
     "portable": {
-      "artifactName": "HorizonDrive-Portable-${version}.${ext}"
+      "artifactName": "ApexDrive-Portable-${version}.${ext}"
     }
   }
 }

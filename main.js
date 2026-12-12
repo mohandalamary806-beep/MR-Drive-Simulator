@@ -16,7 +16,7 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1600, height: 900,
     fullscreen: !process.env.HD_WINDOWED, // full screen as soon as the game opens
-    backgroundColor: '#070a12', autoHideMenuBar: true, title: 'Horizon Drive', show: false,
+    backgroundColor: '#070a12', autoHideMenuBar: true, title: 'Apex Drive', show: false,
     icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
   });

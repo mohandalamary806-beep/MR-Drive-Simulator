@@ -1,5 +1,5 @@
 // Car database. SI units. Torque curve = [rpm, fraction of peakTorque].
-// sound.pitch/rough drive the synthesised engine; sound.rec = pitch multiplier of the recorded engine (assets/audio), 0 = synth only.
+// sound.rec = pitch multiplier of the recorded engine sound (assets/audio): <1 deeper, >1 higher.
 // Lengths are measured along the car; "fw" is the fraction of weight on the front axle.
 const BITURBO = [[800, 0.35], [1500, 0.78], [1900, 1], [5400, 1], [6000, 0.97], [6600, 0.9], [7000, 0.8], [7400, 0.55]];
 
@@ -13,7 +13,7 @@ export const CARS = [
     driveFront: 0.30, gripF: 1.07, gripR: 1.10, maxKph: 305, hp: 625, zeroTo100: 3.3,
     shape: { beltY: 0.98, hoodY: 0.99, noseY: 0.66, tailY: 0.97, wf: 1.17, rf: 0.50, rr: -0.80, bf: -1.42, roofY: 1.42, spoiler: 'lip' },
     colors: [0x1c4fa8, 0x15171a, 0xe9ecef, 0xa6171d, 0x5d636b, 0x1d5a3a],
-    badge: 'bmw', grille: 'kidney', sound: { pitch: 1.0, rough: 1.0, rec: 1.0 }, model: 'assets/cars/m5.glb',
+    badge: 'bmw', grille: 'kidney', sound: { rec: 1.0 }, model: 'assets/cars/m5.glb',
   },
   {
     id: 'm3', brand: 'BMW', name: 'M3 Competition', tag: 'G80',
@@ -24,7 +24,7 @@ export const CARS = [
     driveFront: 0, gripF: 1.08, gripR: 1.12, maxKph: 290, hp: 510, zeroTo100: 3.9,
     shape: { beltY: 0.95, hoodY: 0.96, noseY: 0.64, tailY: 0.95, wf: 1.10, rf: 0.45, rr: -0.75, bf: -1.35, roofY: 1.40, spoiler: 'lip' },
     colors: [0xf0b323, 0x0f3f8f, 0x151618, 0xd7dadd, 0x2f8f5b, 0xb5181e],
-    badge: 'bmw', grille: 'kidney', sound: { pitch: 1.35, rough: 0.8, rec: 1.0 },
+    badge: 'bmw', grille: 'kidney', sound: { rec: 1.0 },
   },
   {
     id: 'e63', brand: 'Mercedes-AMG', name: 'E 63 S 4MATIC+', tag: 'W213',
@@ -35,7 +35,7 @@ export const CARS = [
     driveFront: 0.35, gripF: 1.06, gripR: 1.09, maxKph: 300, hp: 612, zeroTo100: 3.4,
     shape: { beltY: 0.98, hoodY: 0.99, noseY: 0.66, tailY: 0.98, wf: 1.15, rf: 0.45, rr: -0.85, bf: -1.45, roofY: 1.44, spoiler: 'lip' },
     colors: [0x8a8f96, 0x101113, 0xe8eaec, 0x1a2c52, 0x7a1c22, 0x2c4a3a],
-    badge: 'mb', grille: 'amg', sound: { pitch: 0.92, rough: 1.2, rec: 0.92 },
+    badge: 'mb', grille: 'amg', sound: { rec: 0.92 },
   },
   {
     id: 'gt', brand: 'Mercedes-AMG', name: 'GT R', tag: 'C190',
@@ -46,7 +46,7 @@ export const CARS = [
     driveFront: 0, gripF: 1.10, gripR: 1.13, maxKph: 318, hp: 585, zeroTo100: 3.6,
     shape: { beltY: 0.90, hoodY: 0.88, noseY: 0.58, tailY: 0.93, wf: 0.70, rf: 0.08, rr: -0.72, bf: -1.28, roofY: 1.28, spoiler: 'wing' },
     colors: [0x78b82a, 0xd2d5d8, 0x14151a, 0xc23a14, 0x4b5057, 0x1a4d9c],
-    badge: 'mb', grille: 'amg', sound: { pitch: 0.9, rough: 1.5, rec: 0.95 },
+    badge: 'mb', grille: 'amg', sound: { rec: 0.95 },
   },
 ];
 

@@ -17,7 +17,7 @@ Built with **Three.js + Electron**, packaged as a Windows `.exe` that opens **fu
 - **Endless 3+3 lane highway** with median barriers, lamps, overpasses, Cairo/Alexandria sign gantries, trees, a city skyline, gentle curves and hills.
 - **Traffic AI**: cars, SUVs, buses (green stripe like the reference!) and trucks, with car-following, lane changes, oncoming lanes and collisions.
 - **Day / Sunset / Night**, headlights, brake & reverse lights.
-- **Audio**: a **real BMW engine recording** (`assets/audio/`) whose pitch follows the RPM through the gears (loaded / coasting loops, crossfaded by RPM), plus procedural idle, blow-off, tyre squeal, wind, road noise, horn, crashes and a chilled generative lo-fi radio (`M` toggles). If the recording is missing the game falls back to the fully synthesised engine.
+- **Audio**: the engine is a **real BMW recording** (`assets/audio/`) whose pitch follows the RPM through the gears (loaded / coasting loops, crossfaded by RPM). Blow-off, tyre squeal, wind, road noise, horn, crashes and a chilled generative lo-fi radio (`M` toggles) are still procedural.
 - **Graphics settings**: quality presets (Low → Ultra), resolution scale, FOV, shadows, view distance, FPS limit, camera shake, FPS counter, fullscreen.
 - **Keyboard + gamepad** support. Settings are saved automatically.
 
@@ -66,7 +66,7 @@ js/ui.js, settings.js    Menus, translations     vendor/         three.js (MIT)
 Add a car by appending an entry to `js/cars.js` (mass, gearing, torque, `shape` for the body outline).
 
 ## Engine sound (`js/audio.js`, `assets/audio/`)
-`engine_bank.wav/.json` holds 7 seamless loops cut from the recording (4 under throttle at ~3.3k / 5.1k / 5.6k / 6.2k rpm, 3 coasting at ~2.7k–3.4k rpm), pitch-flattened so each one has a constant engine pitch. Every frame `mixEngine()` picks the two loops nearest to the current RPM, resamples them (`playbackRate`) so the pitch matches the RPM, crossfades them, and blends loaded ↔ coasting with the throttle. Below ~1.3k–2.4k rpm (idle) the synthesised engine takes over because the recording has no idle. `sound.rec` in `js/cars.js` is a per-car pitch multiplier (`0` = synth only).
+The old synthesised engine has been removed. `engine_bank.wav/.json` holds 7 seamless loops cut from the recording (4 under throttle at ~3.3k / 5.1k / 5.6k / 6.2k rpm, 3 coasting at ~2.7k–3.4k rpm), pitch-flattened so each one has a constant engine pitch. Every frame `mixEngine()` picks the two loops nearest to the current RPM, resamples them (`playbackRate`) so the pitch matches the RPM, crossfades them, and blends loaded ↔ coasting with the throttle. The recording has no idle, so below ~1.9k rpm the pitch is compressed and the lowest loops play at about half speed. `sound.rec` in `js/cars.js` is a per-car pitch multiplier. If the files in `assets/audio/` are missing the engine is silent (an error is logged to the console).
 
 ## Notes
 - BMW, Mercedes-Benz and AMG names/logos are trademarks of their respective owners; this is a non-commercial fan project. The M3, E 63 S and GT R are procedural and original; the M5 uses a third-party model, see `assets/CREDITS` for its author and licence (CC BY-NC-SA 4.0: non-commercial use only).

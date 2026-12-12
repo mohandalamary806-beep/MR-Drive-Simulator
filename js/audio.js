@@ -1,6 +1,5 @@
-// Engine = real recording (assets/audio/engine_bank.*) played through a WebAudio "loop bank",
-// everything else (idle, wind, road, tyres, horn, crashes, radio) is synthesised.
-// If the recording cannot be loaded the original fully-synthesised engine is used instead.
+// Engine = real recording (assets/audio/engine_bank.*) played through a WebAudio "loop bank".
+// There is no synthesised engine any more; wind, road, tyres, horn, crashes and the radio are still synthesised.
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const smooth01 = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 
@@ -10,6 +9,7 @@ const REC_OFF = 1.3;  // coasting / engine-braking loops
 // The recording has sharp pops/burbles (crest factor ~5), so the loaded loops go through a tanh soft-clipper:
 // bus gain is scaled by SHAPE_IN and the WaveShaper curve is tanh(u / SHAPE_IN), i.e. tanh(x) overall.
 const SHAPE_IN = 0.5;
+const IDLE_R = 110;   // ridge Hz (~1.9k rpm) below which the pitch is compressed
 
 // Equal-power crossfade weights between loops sorted by ridge frequency R (log-spaced).
 export function loopWeights(loops, R) {
@@ -27,7 +27,10 @@ export function loopWeights(loops, R) {
 // `R` is the pitch of the recording's dominant engine order that this rpm corresponds to
 // (rpm = R * rpmPerHz / pitch); each loop is resampled by R / loop.R so the pitch follows the revs.
 export function mixEngine(bank, rpm, load, pitch = 1) {
-  const R = (rpm * pitch) / bank.rpmPerHz;
+  let R = (rpm * pitch) / bank.rpmPerHz;
+  // The recording starts at ~2.3k rpm (no idle in it). Below IDLE_R the pitch is compressed so idle plays the lowest
+  // loops at about half speed instead of at 0.3x (which would just sound like a slowed-down tape).
+  if (R < IDLE_R) R = IDLE_R * Math.pow(R / IDLE_R, 0.4);
   const hi = smooth01((R - 175) / 85);                    // ~3000 rpm -> ~4400 rpm: coast loops hand over to the filtered load loops
   const wOn = loopWeights(bank.on, R), wOff = loopWeights(bank.off, R);
   const gOn = Math.max(load, 0.22 * hi), gOff = (1 - load) * (1 - hi);
@@ -36,7 +39,6 @@ export function mixEngine(bank, rpm, load, pitch = 1) {
     on: bank.on.map((l, i) => ({ rate: clamp(R / l.R, 0.35, 2), gain: wOn[i] * gOn })),
     off: bank.off.map((l, i) => ({ rate: clamp(R / l.R, 0.35, 2), gain: wOff[i] * gOff })),
     lp: 1100 + 13000 * Math.pow(clamp(load, 0, 1), 0.6),   // off-throttle = duller
-    blend: smooth01((rpm - 1300) / 1100),                  // 0 = synth only (idle) ... 1 = recording only
   };
 }
 
@@ -90,27 +92,6 @@ export class GameAudio {
 
   buildEngine() {
     const c = this.ctx;
-    const N = 24, re = new Float32Array(N), im = new Float32Array(N);
-    for (let n = 1; n < N; n++) { im[n] = (1 / n) * (n % 2 ? 1 : 0.7); }
-    const wave = c.createPeriodicWave(re, im);
-    const mk = (type, wv) => { const o = c.createOscillator(); if (wv) o.setPeriodicWave(wv); else o.type = type; o.start(); return o; };
-    this.eo = [mk('sawtooth', wave), mk('sawtooth', wave), mk('square'), mk('triangle')];
-    this.eg = this.eo.map(() => c.createGain());
-    this.eFilter = c.createBiquadFilter(); this.eFilter.type = 'lowpass'; this.eFilter.Q.value = 1.4;
-    this.shaper = c.createWaveShaper();
-    const k = 2.5, curve = new Float32Array(1024);
-    for (let i = 0; i < 1024; i++) { const x = (i / 512) - 1; curve[i] = Math.tanh(x * k); }
-    this.shaper.curve = curve;
-    this.eOut = c.createGain(); this.eOut.gain.value = 0;
-    this.eo.forEach((o, i) => { o.connect(this.eg[i]); this.eg[i].connect(this.eFilter); });
-    this.eFilter.connect(this.shaper); this.shaper.connect(this.eOut); this.eOut.connect(this.engineBus);
-    // intake / exhaust air
-    this.inSrc = this.noiseSrc(); this.inF = c.createBiquadFilter(); this.inF.type = 'bandpass'; this.inF.Q.value = 0.8;
-    this.inG = c.createGain(); this.inG.gain.value = 0;
-    this.inSrc.connect(this.inF); this.inF.connect(this.inG); this.inG.connect(this.engineBus);
-    // turbo whistle + blow-off
-    this.turbo = c.createOscillator(); this.turbo.type = 'sine'; this.turbo.start();
-    this.turboG = c.createGain(); this.turboG.gain.value = 0; this.turbo.connect(this.turboG); this.turboG.connect(this.engineBus);
     this.boost = 0;
     this.lastThr = 0;
     // horn
@@ -145,7 +126,7 @@ export class GameAudio {
       }
       on.sort((a, b) => a.R - b.R); off.sort((a, b) => a.R - b.R);
       this.bank = { rpmPerHz: man.rpmPerHz, on, off };
-    } catch (e) { console.warn('Engine recording unavailable, using synthesised engine:', e); this.bank = null; }
+    } catch (e) { console.error('Engine recording could not be loaded (assets/audio/engine_bank.*):', e); this.bank = null; }
   }
 
   buildAmbience() {
@@ -167,39 +148,29 @@ export class GameAudio {
     this.engineOn = false;
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    [this.eOut, this.inG, this.turboG, this.windG, this.roadG, this.tireG, this.sOnBus, this.sOffBus].forEach((n) => n && n.gain.setTargetAtTime(0, t, 0.1));
+    [this.windG, this.roadG, this.tireG, this.sOnBus, this.sOffBus].forEach((n) => n && n.gain.setTargetAtTime(0, t, 0.1));
   }
 
   /** Called every frame while driving. */
   update(dt, st) {
     if (!this.ctx || !this.engineOn) return;
-    const c = this.ctx, t = c.currentTime, sp = st.sound || { pitch: 1, rough: 1 };
+    const c = this.ctx, t = c.currentTime, sp = st.sound || {};
     const rpm = st.rpm, thr = st.throttle;
-    const f = (rpm / 60) * (st.cylinders / 2) * sp.pitch; // firing frequency
     const load = clamp(thr, 0, 1);
     const set = (p, v, tc = 0.03) => p.setTargetAtTime(v, t, tc);
-    set(this.eo[0].frequency, f); set(this.eo[1].frequency, f * 1.006); set(this.eo[2].frequency, f * 2.01); set(this.eo[3].frequency, f * 0.5);
-    const rough = sp.rough;
-    set(this.eg[0].gain, 0.5); set(this.eg[1].gain, 0.35); set(this.eg[2].gain, 0.05 * rough * (0.4 + load)); set(this.eg[3].gain, 0.45);
-    set(this.eFilter.frequency, 350 + rpm * 0.55 + load * 1400 + (this.interior ? 0 : 900));
     const lim = st.limiter ? (Math.sin(t * 90) > 0 ? 0.2 : 1) : 1;
     // recorded engine: pitch follows rpm, loops crossfade by rpm, throttle blends loaded <-> coasting
-    let yw = 1; // weight of the synthesised engine (1 = only synth, e.g. at idle or if the recording is missing)
-    if (this.bank && sp.rec !== 0) {
+    if (this.bank) {
       this.loadS += (load - this.loadS) * clamp(dt * 14, 0, 1);
       const m = mixEngine(this.bank, rpm, this.loadS, sp.rec || 1);
-      const sw = Math.sin(smooth01((rpm - 1300) / 1100) * Math.PI / 2); yw = Math.sqrt(Math.max(0, 1 - sw * sw));
       this.bank.on.forEach((l, i) => { set(l.src.playbackRate, m.on[i].rate, 0.025); set(l.g.gain, m.on[i].gain, 0.03); });
       this.bank.off.forEach((l, i) => { set(l.src.playbackRate, m.off[i].rate, 0.025); set(l.g.gain, m.off[i].gain, 0.03); });
-      set(this.sOnBus.gain, REC_ON * SHAPE_IN * (0.75 + 0.25 * clamp(rpm / 7000, 0, 1)) * lim * sw, 0.02);
-      set(this.sOffBus.gain, REC_OFF * lim * sw, 0.02);
+      set(this.sOnBus.gain, REC_ON * SHAPE_IN * (0.75 + 0.25 * clamp(rpm / 7000, 0, 1)) * lim, 0.02);
+      set(this.sOffBus.gain, REC_OFF * (0.75 + 0.25 * clamp((rpm - 800) / 2200, 0, 1)) * lim, 0.02); // a bit quieter at idle
       set(this.sLP.frequency, m.lp + (this.interior ? 0 : 3000), 0.05);
     }
-    set(this.eOut.gain, (0.16 + 0.22 * load + 0.06 * (rpm / 7000)) * lim * yw, 0.02);
-    set(this.inF.frequency, 500 + rpm * 0.4); set(this.inG.gain, (0.03 + load * 0.1 * (rpm / 6000)) * (0.3 + 0.7 * yw));
-    // turbo
+    // boost (only drives the blow-off sound on lift-off)
     this.boost += (load * clamp((rpm - 2200) / 3500, 0, 1) - this.boost) * clamp(dt * 3, 0, 1);
-    set(this.turbo.frequency, 1800 + rpm * 1.1); set(this.turboG.gain, this.boost * 0.012);
     if (this.lastThr > 0.7 && thr < 0.2 && rpm > 3000 && this.boost > 0.4) this.blowOff();
     this.lastThr = thr;
     // wind / road / tyres
